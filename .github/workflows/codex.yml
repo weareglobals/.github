@@ -56,14 +56,14 @@ jobs:
                   url = m.group(1) if m else None
               return out
 
-          def conversas_do_codex_abertas():
+          def conversas_do_codex_abertas(numero):
               dono, nome = REPO.split("/")
               q = """query($o:String!,$n:String!,$p:Int!,$c:String){repository(owner:$o,name:$n){pullRequest(number:$p){
                      reviewThreads(first:100,after:$c){nodes{isResolved comments(first:1){nodes{author{login}}}}
                      pageInfo{hasNextPage endCursor}}}}}"""
               abertas, cursor = 0, None
               while True:
-                  r = req("graphql", {"query": q, "variables": {"o": dono, "n": nome, "p": int(PR), "c": cursor}},
+                  r = req("graphql", {"query": q, "variables": {"o": dono, "n": nome, "p": int(numero), "c": cursor}},
                           "POST")[0]["data"]["repository"]["pullRequest"]["reviewThreads"]
                   for t in r["nodes"]:
                       autor = ((t["comments"]["nodes"] or [{}])[0].get("author") or {}).get("login", "")
@@ -73,35 +73,42 @@ jobs:
                       return abertas
                   cursor = r["pageInfo"]["endCursor"]
 
+          def veredito(numero, head):
+              """(estado, texto) do Codex para UM PR: a revisao tem que ser deste PR e deste commit."""
+              resumo = None
+              for c in todos(f"repos/{REPO}/issues/{numero}/comments"):
+                  if c["user"]["login"] != BOT or c["user"]["type"] != "Bot":
+                      continue
+                  m = ESTADO.search(c.get("body") or "")
+                  if m and (resumo is None or c["updated_at"] >= resumo[0]):
+                      resumo = (c["updated_at"], json.loads(m.group(1)).get("code_review") or {})
+              cr = resumo[1] if resumo else {}
+              if cr.get("commit_sha") != head or cr.get("status") != "completed":
+                  return "pending", f"#{numero}: aguardando a revisao do Codex de {head[:7]} (comente @codex review)"
+              if not cr.get("has_unresolved_findings"):
+                  return "success", f"#{numero}: Codex revisou {head[:7]} sem apontamentos abertos"
+              abertas = conversas_do_codex_abertas(numero)
+              if abertas == 0:
+                  return "success", f"#{numero}: Codex revisou {head[:7]}, apontamentos resolvidos"
+              return "failure", f"#{numero}: {abertas} apontamento(s) do Codex sem resolver (corrija ou resolva e comente /codex)"
+
           pr = req(f"repos/{REPO}/pulls/{PR}")[0]
           if pr["state"] != "open":
               print("PR fechado."); sys.exit(0)
           head = pr["head"]["sha"]
 
-          def status(estado, texto):
-              req(f"repos/{REPO}/statuses/{head}", {"state": estado, "context": CONTEXTO,
-                  "description": texto[:140], "target_url": pr["html_url"]}, "POST")
-              print(f"{estado}: {texto}")
-
-          # Ultimo resumo do Codex (o bot edita o mesmo comentario a cada revisao)
-          resumo = None
-          for c in todos(f"repos/{REPO}/issues/{PR}/comments"):
-              if c["user"]["login"] != BOT or c["user"]["type"] != "Bot":
-                  continue
-              m = ESTADO.search(c.get("body") or "")
-              if m and (resumo is None or c["updated_at"] >= resumo[0]):
-                  resumo = (c["updated_at"], json.loads(m.group(1)).get("code_review") or {})
-
-          cr = resumo[1] if resumo else {}
-          if cr.get("commit_sha") != head or cr.get("status") != "completed":
-              status("pending", f"Aguardando a revisao do Codex de {head[:7]} (comente @codex review).")
-              sys.exit(0)
-          if not cr.get("has_unresolved_findings"):
-              status("success", f"Codex revisou {head[:7]} sem apontamentos abertos.")
-              sys.exit(0)
-          abertas = conversas_do_codex_abertas()
-          if abertas == 0:
-              status("success", f"Codex revisou {head[:7]}; apontamentos resolvidos.")
-          else:
-              status("failure", f"{abertas} apontamento(s) do Codex sem resolver em {head[:7]}. "
-                                f"Corrija ou resolva a conversa e comente /codex.")
+          # O status e do commit, nao do PR: a mesma branch pode ter PR para a main e para a develop (hotfix,
+          # release). So passa se o Codex aprovou TODOS os PRs abertos com este HEAD; senao um herdaria o do outro.
+          numeros = {int(PR)}
+          for p in req(f"repos/{REPO}/commits/{head}/pulls?per_page=100")[0] or []:
+              if p["state"] == "open" and p["head"]["sha"] == head and p["base"]["repo"]["full_name"] == REPO:
+                  numeros.add(p["number"])
+          res = [veredito(n, head) for n in sorted(numeros)]
+          for e, t in res:
+              print(f"{e}: {t}")
+          estado = "failure" if any(e == "failure" for e, _ in res) else \
+                   "pending" if any(e == "pending" for e, _ in res) else "success"
+          texto = "; ".join(t for e, t in res if e == estado)
+          req(f"repos/{REPO}/statuses/{head}", {"state": estado, "context": CONTEXTO,
+              "description": texto[:140], "target_url": pr["html_url"]}, "POST")
+          print(f"status {estado}")
