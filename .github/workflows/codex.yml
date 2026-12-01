@@ -1,0 +1,107 @@
+# Check obrigatorio "codex / revisado" da Globals (ver GOVERNANCA.md, "Revisao e aprovacao").
+# Chamado por .github/workflows/globals-codex.yml de cada repo. Passa quando o Codex concluiu a revisao do commit
+# atual do PR e nao ha apontamento dele sem resolver. Substitui a aprovacao humana (2026-11-30); o code owner
+# continua valendo para /.github/ e para os repos de infra.
+#
+# Fonte da verdade: o resumo que o Codex publica no PR (comentario do chatgpt-codex-connector[bot] com
+# <!-- codex-review-state:v1 {...} -->), amarrado ao SHA revisado. So vale comentario do proprio bot.
+# Grava um commit status (nao check run) no HEAD do PR: o evento issue_comment roda na branch padrao e o
+# status precisa ir para o commit do PR.
+name: codex
+
+on:
+  workflow_call: {}
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+  statuses: write
+
+jobs:
+  revisado:
+    runs-on: qa-arc-pr
+    timeout-minutes: 5
+    steps:
+      - name: Codex revisou o commit atual sem apontamentos abertos
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number || github.event.issue.number }}
+        shell: python3 {0}
+        run: |
+          import json, os, re, sys, urllib.request
+
+          REPO, PR, TOKEN = os.environ["REPO"], os.environ["PR"], os.environ["GH_TOKEN"]
+          API = "https://api.github.com"
+          BOT = "chatgpt-codex-connector[bot]"
+          CONTEXTO = "codex / revisado"
+          ESTADO = re.compile(r"<!--\s*codex-review-state:v1\s*(\{.*?\})\s*-->", re.S)
+
+          def req(url, data=None, method=None):
+              h = {"Authorization": f"Bearer {TOKEN}", "Accept": "application/vnd.github+json",
+                   "X-GitHub-Api-Version": "2022-11-28"}
+              body = json.dumps(data).encode() if data is not None else None
+              r = urllib.request.Request(url if url.startswith("http") else f"{API}/{url}", data=body,
+                                         method=method, headers=h)
+              with urllib.request.urlopen(r, timeout=30) as resp:
+                  return json.loads(resp.read() or b"null"), resp.headers.get("Link", "")
+
+          def todos(path):
+              out, url = [], f"{API}/{path}{'&' if '?' in path else '?'}per_page=100"
+              while url:
+                  page, link = req(url)
+                  out += page
+                  m = re.search(r'<([^>]+)>;\s*rel="next"', link)
+                  url = m.group(1) if m else None
+              return out
+
+          def conversas_do_codex_abertas():
+              dono, nome = REPO.split("/")
+              q = """query($o:String!,$n:String!,$p:Int!,$c:String){repository(owner:$o,name:$n){pullRequest(number:$p){
+                     reviewThreads(first:100,after:$c){nodes{isResolved comments(first:1){nodes{author{login}}}}
+                     pageInfo{hasNextPage endCursor}}}}}"""
+              abertas, cursor = 0, None
+              while True:
+                  r = req("graphql", {"query": q, "variables": {"o": dono, "n": nome, "p": int(PR), "c": cursor}},
+                          "POST")[0]["data"]["repository"]["pullRequest"]["reviewThreads"]
+                  for t in r["nodes"]:
+                      autor = ((t["comments"]["nodes"] or [{}])[0].get("author") or {}).get("login", "")
+                      if not t["isResolved"] and "codex" in autor:
+                          abertas += 1
+                  if not r["pageInfo"]["hasNextPage"]:
+                      return abertas
+                  cursor = r["pageInfo"]["endCursor"]
+
+          pr = req(f"repos/{REPO}/pulls/{PR}")[0]
+          if pr["state"] != "open":
+              print("PR fechado."); sys.exit(0)
+          head = pr["head"]["sha"]
+
+          def status(estado, texto):
+              req(f"repos/{REPO}/statuses/{head}", {"state": estado, "context": CONTEXTO,
+                  "description": texto[:140], "target_url": pr["html_url"]}, "POST")
+              print(f"{estado}: {texto}")
+
+          # Ultimo resumo do Codex (o bot edita o mesmo comentario a cada revisao)
+          resumo = None
+          for c in todos(f"repos/{REPO}/issues/{PR}/comments"):
+              if c["user"]["login"] != BOT or c["user"]["type"] != "Bot":
+                  continue
+              m = ESTADO.search(c.get("body") or "")
+              if m and (resumo is None or c["updated_at"] >= resumo[0]):
+                  resumo = (c["updated_at"], json.loads(m.group(1)).get("code_review") or {})
+
+          cr = resumo[1] if resumo else {}
+          if cr.get("commit_sha") != head or cr.get("status") != "completed":
+              status("pending", f"Aguardando a revisao do Codex de {head[:7]} (comente @codex review).")
+              sys.exit(0)
+          if not cr.get("has_unresolved_findings"):
+              status("success", f"Codex revisou {head[:7]} sem apontamentos abertos.")
+              sys.exit(0)
+          abertas = conversas_do_codex_abertas()
+          if abertas == 0:
+              status("success", f"Codex revisou {head[:7]}; apontamentos resolvidos.")
+          else:
+              status("failure", f"{abertas} apontamento(s) do Codex sem resolver em {head[:7]}. "
+                                f"Corrija ou resolva a conversa e comente /codex.")

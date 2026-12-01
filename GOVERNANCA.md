@@ -8,8 +8,8 @@ As regras sao aplicadas pelo proprio GitHub (rulesets da organizacao), nao por c
 
 | Branch | Papel | Como entra codigo |
 |---|---|---|
-| `main` (ou `master`, ate ser renomeada) | Producao. Cada merge vira uma versao (tag + release). | PR vindo **so** de `develop`, `release/*` ou `hotfix/*`, 1 aprovacao, **merge commit** |
-| `develop` | Integracao. Branch padrao de todo repo. | PR de `feature/*` ou `bugfix/*`, 1 aprovacao, merge **so por squash** (o titulo do PR vira o commit) |
+| `main` (ou `master`, ate ser renomeada) | Producao. Cada merge vira uma versao (tag + release). | PR vindo **so** de `develop`, `release/*` ou `hotfix/*`, Codex aprovado, **merge commit** |
+| `develop` | Integracao. Branch padrao de todo repo. | PR de `feature/*` ou `bugfix/*`, Codex aprovado, merge **so por squash** (o titulo do PR vira o commit) |
 | `feature/CHAVE-N-descricao` | Trabalho novo. Ex.: `feature/ONE-157-limite-noturno` | Sai da `develop`, volta por PR para a `develop` |
 | `bugfix/CHAVE-N-descricao` | Correcao que nao e urgente | Sai da `develop`, volta por PR para a `develop` |
 | `release/AAAA-MM-DD` | Opcional: estabilizar uma versao sem travar a `develop` | Sai da `develop`; PR para a `main` e de volta para a `develop` |
@@ -17,8 +17,8 @@ As regras sao aplicadas pelo proprio GitHub (rulesets da organizacao), nao por c
 
 Modelo gitflow. O check `governanca / verificar` recusa PR fora desse fluxo e PR de fork.
 
-Nas duas branches protegidas: sem push direto, sem push forcado, sem apagar a branch, aprovacao cai com commit novo,
-quem deu o ultimo push nao aprova, conversas resolvidas antes do merge.
+Nas duas branches protegidas: sem push direto, sem push forcado, sem apagar a branch, Codex aprovado no commit atual,
+conversas resolvidas antes do merge.
 
 ### Mesma regra para todos
 Todo repositorio segue exatamente as mesmas regras: nao ha nivel "critico" ou "padrao". O que muda entre repos e so
@@ -72,27 +72,22 @@ PRs do Dependabot (branch `dependabot/*`, para a `develop`) sao dispensados so d
 
 ## Revisao e aprovacao
 
-A IA revisa o codigo; o humano aprova a mudanca. Ninguem precisa ler o diff linha a linha, mas quem aprova responde
-pelo que entrou: "e isso que queriamos, e o risco e aceitavel?".
+Desde 2026-11-30 a revisao do Codex substitui a aprovacao humana: com o Codex aprovado, quem abriu o PR faz o merge.
 
-1. **Revisao de IA.** O Codex revisa o PR (revisao automatica da organizacao). Revisao feita fora do GitHub (Claude ou
-   Codex local) vale se for registrada no PR com `VEREDITO: APROVADO` (ou `REPROVADO`) e o commit revisado.
-   Regras especificas de cada repo ficam no `AGENTS.md`, secao `## Review guidelines`.
-2. **Conversas resolvidas.** Todo apontamento abre uma conversa, e o merge so sai com todas resolvidas: corrigir, ou
-   responder por que nao se aplica e resolver.
-3. **Aviso automatico de aprovacao** (`globals-aprovacao.yml`). Quando o PR fica pronto (revisao de IA do commit atual,
-   conversas resolvidas e checks verdes), o GitHub avisa no espaco **#code-review** do Google Chat marcando quem pode
-   aprovar, com o resumo do PR, e registra o pedido num comentario do PR. Um aviso por commit; commit novo, novo aviso.
-   - Dispara com review, resposta em conversa, comentario no PR e commit novo. So clicar em "Resolver" numa conversa nao
-     dispara workflow no GitHub: se o PR ficou pronto assim e o aviso nao veio, comente `/aprovacao` no PR.
-   - Com a revisao de IA feita, espera ate 15 min pelos checks e conversas que faltam; depois disso, `/aprovacao`.
-   - Quem e marcado: os donos dos arquivos alterados no `CODEOWNERS` da branch de destino; sem dono, o aprovador padrao.
-     O autor nunca e marcado.
-   - O mapa login do GitHub -> pessoa no Chat fica na variavel da organizacao `APROVADORES_CHAT` (fora do repo, sem
-     dado pessoal versionado). Pessoa nova: incluir la. O webhook fica no secret `GCHAT_APROVACAO_WEBHOOK`.
-4. **1 aprovacao humana** obrigatoria, de alguem que nao deu o ultimo push. A revisao de IA nao conta como aprovacao, e
-   o token do Actions nao aprova PR. Quem aprova le o resumo e a revisao no PR, e aprova em Files changed -> Review
-   changes -> Approve.
+1. **Revisao do Codex.** O Codex revisa o PR (revisao automatica da organizacao; para pedir de novo, comente
+   `@codex review`). Regras especificas de cada repo ficam no `AGENTS.md`, secao `## Review guidelines`.
+2. **Check obrigatorio `codex / revisado`** (`globals-codex.yml`). Passa quando o resumo que o Codex publica no PR
+   mostra a revisao concluida **do commit atual** e nenhum apontamento dele aberto. Commit novo volta a esperar a
+   revisao do Codex. So vale o comentario do proprio bot (`chatgpt-codex-connector[bot]`), e o check roda a versao
+   da branch de destino (`pull_request_target`), entao um PR nao altera o proprio check.
+3. **Conversas resolvidas.** Todo apontamento abre uma conversa, e o merge so sai com todas resolvidas: corrigir, ou
+   responder por que nao se aplica e resolver. Resolver conversa nao dispara workflow: depois de resolver, comente
+   `/codex` no PR para reavaliar o check.
+4. **Sem aprovacao humana**, com duas excecoes, pelo `CODEOWNERS` (code owner continua obrigatorio):
+   - `/.github/` (workflows e CODEOWNERS) de qualquer repo: Monan ou Nikolas aprovam, para nenhum PR mexer nos
+     proprios checks;
+   - repos de infra (`one-infra`, `sites-infra`, `.github`) inteiros. O apply da infra do Globals One segue com as
+     duas assinaturas na esteira da AWS, independente do GitHub.
 
 ## Versoes, tags e releases
 
@@ -109,7 +104,7 @@ pelo que entrou: "e isso que queriamos, e o risco e aceitavel?".
 |---|---|
 | `.github/workflows/globals-governanca.yml` | `modelos/workflows/` deste repo, fixado num commit deste repo |
 | `.github/workflows/globals-release.yml` | `modelos/workflows/` deste repo, fixado num commit deste repo |
-| `.github/workflows/globals-aprovacao.yml` | `modelos/workflows/` deste repo, fixado num commit deste repo (so na `develop`) |
+| `.github/workflows/globals-codex.yml` | `modelos/workflows/` deste repo, fixado num commit deste repo (develop e main) |
 | `.github/CODEOWNERS` | `/.github/` com `@weareglobals/aprovadores-infra`; nos repos de infra, o repo inteiro |
 | Template de PR | `.github/pull_request_template.md` deste repo vale para todo repo sem template proprio |
 

@@ -1,0 +1,27 @@
+# Padrao da Globals: nao editar aqui. Regras em https://github.com/weareglobals/.github/blob/main/GOVERNANCA.md
+# Fixado por commit do weareglobals/.github (atualizado pelo gov-bootstrap.sh), nunca @main.
+# Check obrigatorio "codex / revisado": o Codex revisou o commit atual do PR e nao ha apontamento dele aberto.
+# pull_request_target e issue_comment rodam a versao da branch de destino/padrao deste arquivo, nunca a do PR:
+# um PR nao consegue alterar o proprio check. Nenhum dos dois faz checkout do codigo do PR.
+name: codex
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+  # o Codex publica/edita o resumo da revisao num comentario; "/codex" no PR reavalia (ex.: depois de resolver conversa)
+  issue_comment:
+    types: [created, edited]
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+  statuses: write
+jobs:
+  codex:
+    if: >-
+      github.event_name == 'pull_request_target' ||
+      (github.event.issue.pull_request &&
+       (github.event.comment.user.login == 'chatgpt-codex-connector[bot]' || startsWith(github.event.comment.body, '/codex')))
+    concurrency:
+      group: codex-${{ github.event.pull_request.number || github.event.issue.number }}
+      cancel-in-progress: true
+    uses: weareglobals/.github/.github/workflows/codex.yml@__SHA__
