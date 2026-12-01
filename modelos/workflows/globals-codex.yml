@@ -1,6 +1,6 @@
-# Globals standard (weareglobals/.github GOVERNANCA.md). Managed by gov-bootstrap.sh: do not edit here.
+# Globals standard (rules in the weareglobals/.github repository). Managed by gov-bootstrap.sh: do not edit here.
 # Pinned to a weareglobals/.github commit, never @main.
-# Required check "codex / revisado": Codex reviewed the PR's current commit and none of its findings is open.
+# Required Codex check: Codex reviewed the PR's current commit and none of its findings is open.
 # pull_request_target and issue_comment run this file from the target/default branch, never the PR's copy,
 # so a PR cannot change its own check. Neither checks out PR code.
 name: codex
