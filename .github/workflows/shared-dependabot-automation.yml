@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   dependabot-metadata:
-    runs-on: ubuntu-latest
+    runs-on: qa-arc-pr  # runner do QA (grupo qa-pr), nao o GitHub-hosted
     if: github.actor == 'dependabot[bot]'
     outputs:
       update-type: ${{ steps.metadata.outputs.update-type }}
@@ -22,6 +22,15 @@ jobs:
       extracted-update-type: ${{ steps.fallback.outputs.update-type }}
       has-security-fix: ${{ steps.fallback.outputs.has-security-fix }}
     steps:
+      # Runner do QA (qa-arc-pr) nao traz o gh: versao fixa, conferida pelo checksum oficial.
+      - name: Instalar gh
+        env: { GH_VER: "2.104.0", GH_SHA256: 98cb101ad87dbbd3f6b2f2bfcbd43197ccd07643140121d8a9cfaa91eadbc24e }
+        run: |
+          command -v gh >/dev/null && exit 0
+          curl -fsSL -o "$RUNNER_TEMP/gh.tgz" "https://github.com/cli/cli/releases/download/v${GH_VER}/gh_${GH_VER}_linux_amd64.tar.gz"
+          echo "${GH_SHA256}  $RUNNER_TEMP/gh.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gh.tgz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gh_${GH_VER}_linux_amd64/bin" >> "$GITHUB_PATH"
       - name: Fetch Dependabot metadata
         id: metadata
         uses: dependabot/fetch-metadata@v2
@@ -91,9 +100,18 @@ jobs:
 
   categorize-and-notify:
     needs: dependabot-metadata
-    runs-on: ubuntu-latest
+    runs-on: qa-arc-pr  # runner do QA (grupo qa-pr), nao o GitHub-hosted
     if: github.actor == 'dependabot[bot]'
     steps:
+      # Runner do QA (qa-arc-pr) nao traz o gh: versao fixa, conferida pelo checksum oficial.
+      - name: Instalar gh
+        env: { GH_VER: "2.104.0", GH_SHA256: 98cb101ad87dbbd3f6b2f2bfcbd43197ccd07643140121d8a9cfaa91eadbc24e }
+        run: |
+          command -v gh >/dev/null && exit 0
+          curl -fsSL -o "$RUNNER_TEMP/gh.tgz" "https://github.com/cli/cli/releases/download/v${GH_VER}/gh_${GH_VER}_linux_amd64.tar.gz"
+          echo "${GH_SHA256}  $RUNNER_TEMP/gh.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gh.tgz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gh_${GH_VER}_linux_amd64/bin" >> "$GITHUB_PATH"
       - name: Add Labels
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
@@ -188,9 +206,18 @@ jobs:
 
   auto-merge:
     needs: dependabot-metadata
-    runs-on: ubuntu-latest
+    runs-on: qa-arc-pr  # runner do QA (grupo qa-pr), nao o GitHub-hosted
     if: github.actor == 'dependabot[bot]'
     steps:
+      # Runner do QA (qa-arc-pr) nao traz o gh: versao fixa, conferida pelo checksum oficial.
+      - name: Instalar gh
+        env: { GH_VER: "2.104.0", GH_SHA256: 98cb101ad87dbbd3f6b2f2bfcbd43197ccd07643140121d8a9cfaa91eadbc24e }
+        run: |
+          command -v gh >/dev/null && exit 0
+          curl -fsSL -o "$RUNNER_TEMP/gh.tgz" "https://github.com/cli/cli/releases/download/v${GH_VER}/gh_${GH_VER}_linux_amd64.tar.gz"
+          echo "${GH_SHA256}  $RUNNER_TEMP/gh.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gh.tgz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gh_${GH_VER}_linux_amd64/bin" >> "$GITHUB_PATH"
       - name: Enable auto-merge for safe updates
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
