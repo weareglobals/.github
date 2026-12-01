@@ -19,7 +19,9 @@ permissions:
   statuses: write
 
 jobs:
-  revisado:
+  # O job NAO pode se chamar "revisado": o check run dele seria "codex / revisado", o mesmo nome do status
+  # obrigatorio, e como o job termina com sucesso mesmo gravando failure, ele satisfaria a regra no lugar do status.
+  avaliar:
     runs-on: ${{ github.event.repository.visibility == 'public' && 'ubuntu-latest' || 'qa-arc-pr' }}  # repo publico: hosted (gratis e sem codigo de fork no runner do QA)
     timeout-minutes: 5
     steps:
