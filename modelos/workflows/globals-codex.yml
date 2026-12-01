@@ -1,13 +1,13 @@
-# Padrao da Globals: nao editar aqui. Regras em https://github.com/weareglobals/.github/blob/main/GOVERNANCA.md
-# Fixado por commit do weareglobals/.github (atualizado pelo gov-bootstrap.sh), nunca @main.
-# Check obrigatorio "codex / revisado": o Codex revisou o commit atual do PR e nao ha apontamento dele aberto.
-# pull_request_target e issue_comment rodam a versao da branch de destino/padrao deste arquivo, nunca a do PR:
-# um PR nao consegue alterar o proprio check. Nenhum dos dois faz checkout do codigo do PR.
+# Globals standard (rules in the weareglobals/.github repository). Managed by gov-bootstrap.sh: do not edit here.
+# Pinned to a weareglobals/.github commit, never @main.
+# Required Codex check: Codex reviewed the PR's current commit and none of its findings is open.
+# pull_request_target and issue_comment run this file from the target/default branch, never the PR's copy,
+# so a PR cannot change its own check. Neither checks out PR code.
 name: codex
 on:
   pull_request_target:
     types: [opened, synchronize, reopened, ready_for_review]
-  # o Codex publica/edita o resumo da revisao num comentario; "/codex" no PR reavalia (ex.: depois de resolver conversa)
+  # Codex posts/edits its review summary as a comment; "/codex" on the PR re-evaluates (e.g. after resolving a thread)
   issue_comment:
     types: [created, edited]
 permissions:
