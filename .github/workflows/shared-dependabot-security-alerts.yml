@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   check-security-alerts:
-    runs-on: ubuntu-latest
+    runs-on: qa-arc-pr  # runner do QA (grupo qa-pr), nao o GitHub-hosted
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
