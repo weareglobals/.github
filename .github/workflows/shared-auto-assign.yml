@@ -5,7 +5,7 @@ on:
 
 jobs:
   assign-author:
-    runs-on: qa-arc-pr  # runner do QA (grupo qa-pr), nao o GitHub-hosted
+    runs-on: ${{ github.event.repository.visibility == 'public' && 'ubuntu-latest' || 'qa-arc-pr' }}  # repo publico: hosted (gratis e sem codigo de fork no runner do QA)
     permissions:
       pull-requests: write
     steps:

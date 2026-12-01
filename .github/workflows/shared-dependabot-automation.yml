@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   dependabot-metadata:
-    runs-on: qa-arc-pr  # runner do QA (grupo qa-pr), nao o GitHub-hosted
+    runs-on: ${{ github.event.repository.visibility == 'public' && 'ubuntu-latest' || 'qa-arc-pr' }}  # repo publico: hosted (gratis e sem codigo de fork no runner do QA)
     if: github.actor == 'dependabot[bot]'
     outputs:
       update-type: ${{ steps.metadata.outputs.update-type }}
@@ -100,7 +100,7 @@ jobs:
 
   categorize-and-notify:
     needs: dependabot-metadata
-    runs-on: qa-arc-pr  # runner do QA (grupo qa-pr), nao o GitHub-hosted
+    runs-on: ${{ github.event.repository.visibility == 'public' && 'ubuntu-latest' || 'qa-arc-pr' }}  # repo publico: hosted (gratis e sem codigo de fork no runner do QA)
     if: github.actor == 'dependabot[bot]'
     steps:
       # Runner do QA (qa-arc-pr) nao traz o gh: versao fixa, conferida pelo checksum oficial.
@@ -206,7 +206,7 @@ jobs:
 
   auto-merge:
     needs: dependabot-metadata
-    runs-on: qa-arc-pr  # runner do QA (grupo qa-pr), nao o GitHub-hosted
+    runs-on: ${{ github.event.repository.visibility == 'public' && 'ubuntu-latest' || 'qa-arc-pr' }}  # repo publico: hosted (gratis e sem codigo de fork no runner do QA)
     if: github.actor == 'dependabot[bot]'
     steps:
       # Runner do QA (qa-arc-pr) nao traz o gh: versao fixa, conferida pelo checksum oficial.

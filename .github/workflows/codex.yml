@@ -20,7 +20,7 @@ permissions:
 
 jobs:
   revisado:
-    runs-on: qa-arc-pr
+    runs-on: ${{ github.event.repository.visibility == 'public' && 'ubuntu-latest' || 'qa-arc-pr' }}  # repo publico: hosted (gratis e sem codigo de fork no runner do QA)
     timeout-minutes: 5
     steps:
       - name: Codex revisou o commit atual sem apontamentos abertos

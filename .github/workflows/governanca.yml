@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   verificar:
-    runs-on: qa-arc-pr  # runner do QA (grupo qa-pr), nao o GitHub-hosted
+    runs-on: ${{ github.event.repository.visibility == 'public' && 'ubuntu-latest' || 'qa-arc-pr' }}  # repo publico: hosted (gratis e sem codigo de fork no runner do QA)
     timeout-minutes: 5
     steps:
       # Runner do QA (qa-arc-pr) nao traz o gh: versao fixa, conferida pelo checksum oficial.

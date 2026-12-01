@@ -11,7 +11,7 @@ permissions:
 jobs:
   pr-opened:
     if: github.event_name == 'pull_request' && github.event.action == 'opened'
-    runs-on: qa-arc-pr  # runner do QA (grupo qa-pr), nao o GitHub-hosted
+    runs-on: ${{ github.event.repository.visibility == 'public' && 'ubuntu-latest' || 'qa-arc-pr' }}  # repo publico: hosted (gratis e sem codigo de fork no runner do QA)
 
     steps:
       - name: Extract Jira ticket from branch name
@@ -112,7 +112,7 @@ jobs:
 
   pr-merged:
     if: github.event.pull_request.merged == true
-    runs-on: qa-arc-pr  # runner do QA (grupo qa-pr), nao o GitHub-hosted
+    runs-on: ${{ github.event.repository.visibility == 'public' && 'ubuntu-latest' || 'qa-arc-pr' }}  # repo publico: hosted (gratis e sem codigo de fork no runner do QA)
 
     steps:
       - name: Extract Jira ticket from branch name
