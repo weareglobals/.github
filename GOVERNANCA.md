@@ -74,8 +74,10 @@ PRs do Dependabot (branch `dependabot/*`, para a `develop`) sao dispensados so d
 
 Desde 2026-11-30 a revisao do Codex substitui a aprovacao humana: com o Codex aprovado, quem abriu o PR faz o merge.
 
-1. **Revisao do Codex.** O Codex revisa o PR (revisao automatica da organizacao; para pedir de novo, comente
-   `@codex review`). Regras especificas de cada repo ficam no `AGENTS.md`, secao `## Review guidelines`.
+1. **Revisao do Codex.** O Codex revisa o PR a cada push. O conector so atende gatilhos de contas do plano do dono,
+   entao o job `solicitar` do `globals-codex.yml` (`codex-solicitar.yml`) comenta `@codex review` com o token do dono
+   (secret de org `CODEX_TRIGGER_TOKEN`) quando o Codex nao pega o commit sozinho em 90 s. Pula rascunho e PR de fork.
+   `@codex review` comentado por quem nao esta no plano e ignorado: faca um push ou peca ao dono. Regras especificas de cada repo ficam no `AGENTS.md`, secao `## Review guidelines`.
 2. **Check obrigatorio `codex / revisado`** (`globals-codex.yml`). Passa quando o resumo que o Codex publica no PR
    mostra a revisao concluida **do commit atual** e nenhum apontamento dele aberto. Commit novo volta a esperar a
    revisao do Codex. So vale o comentario do proprio bot (`chatgpt-codex-connector[bot]`), e o check roda a versao

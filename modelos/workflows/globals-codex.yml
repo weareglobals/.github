@@ -3,6 +3,8 @@
 # Required Codex check: Codex reviewed the PR's current commit and none of its findings is open.
 # pull_request_target and issue_comment run this file from the target/default branch, never the PR's copy,
 # so a PR cannot change its own check. Neither checks out PR code.
+# "solicitar" asks Codex to review every push ("@codex review" posted with the owner's token, CODEX_TRIGGER_TOKEN),
+# because Codex ignores triggers from accounts outside the owner's plan. It skips commits Codex already picked up.
 name: codex
 on:
   pull_request_target:
@@ -16,6 +18,14 @@ permissions:
   issues: read
   statuses: write
 jobs:
+  solicitar:
+    if: github.event_name == 'pull_request_target'
+    concurrency:
+      group: codex-solicitar-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    uses: weareglobals/.github/.github/workflows/codex-solicitar.yml@__SHA__
+    secrets:
+      CODEX_TRIGGER_TOKEN: ${{ secrets.CODEX_TRIGGER_TOKEN }}
   codex:
     if: >-
       github.event_name == 'pull_request_target' ||
