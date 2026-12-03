@@ -1,0 +1,84 @@
+# Pede a revisao do Codex ("@codex review") a cada push num PR, com a conta monanglobals (decisao do dono, 2026-12-03).
+# Chamado pelo job "solicitar" de .github/workflows/globals-codex.yml de cada repo.
+#
+# Por que: o conector do Codex so atende gatilhos de contas ligadas ao plano do dono. Push e "@codex review" de outras
+# pessoas (ex.: rmgiz, dependabot) sao ignorados mesmo com o repo em "All PRs". O comentario sai pela conta dele, entao
+# a revisao consome o plano do Codex dele (nao e API da OpenAI). O token e do GitHub (fine-grained, so comentario em PR),
+# guardado no secret de org CODEX_TRIGGER_TOKEN (e no secret Dependabot de mesmo nome, para PR do dependabot).
+#
+# Nao duplica: espera o Codex pegar o commit sozinho (PRs de quem ja dispara revisao automatica) e so pede se, depois
+# da espera, o resumo do Codex ainda nao estiver neste HEAD. Pula rascunho e PR de fork. Nunca faz checkout do PR.
+name: codex-solicitar
+
+on:
+  workflow_call:
+    secrets:
+      CODEX_TRIGGER_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+
+jobs:
+  pedir:
+    if: >-
+      github.event_name == 'pull_request_target' &&
+      contains(fromJSON('["opened","synchronize","reopened","ready_for_review"]'), github.event.action) &&
+      !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ${{ github.event.repository.visibility == 'public' && 'ubuntu-latest' || 'qa-arc-pr' }}
+    timeout-minutes: 5
+    steps:
+      - name: Pedir revisao do Codex para o commit atual
+        env:
+          TOKEN: ${{ secrets.CODEX_TRIGGER_TOKEN }}
+          LEITURA: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        shell: python3 {0}
+        run: |
+          import json, os, re, sys, time, urllib.request
+
+          REPO, PR, HEAD = os.environ["REPO"], os.environ["PR"], os.environ["HEAD"]
+          TOKEN, LEITURA = os.environ.get("TOKEN", ""), os.environ["LEITURA"]
+          BOT = "chatgpt-codex-connector[bot]"
+          ESTADO = re.compile(r"<!--\s*codex-review-state:v1\s*(\{.*?\})\s*-->", re.S)
+          if not TOKEN:
+              print("::warning::secret CODEX_TRIGGER_TOKEN ausente: revisao do Codex nao foi pedida")
+              sys.exit(0)
+
+          def req(path, token, data=None):
+              r = urllib.request.Request(f"https://api.github.com/{path}",
+                                         data=json.dumps(data).encode() if data is not None else None,
+                                         method="POST" if data is not None else "GET",
+                                         headers={"Authorization": f"Bearer {token}",
+                                                  "Accept": "application/vnd.github+json",
+                                                  "X-GitHub-Api-Version": "2022-11-28"})
+              with urllib.request.urlopen(r, timeout=30) as resp:
+                  return json.loads(resp.read() or b"null")
+
+          def codex_pegou():
+              """True se o resumo do Codex ja esta neste HEAD (rodando ou concluido)."""
+              pagina = 1
+              while True:
+                  cs = req(f"repos/{REPO}/issues/{PR}/comments?per_page=100&page={pagina}", LEITURA)
+                  for c in cs:
+                      if c["user"]["login"] == BOT:
+                          m = ESTADO.search(c.get("body") or "")
+                          if m and (json.loads(m.group(1)).get("code_review") or {}).get("commit_sha") == HEAD:
+                              return True
+                  if len(cs) < 100:
+                      return False
+                  pagina += 1
+
+          time.sleep(90)
+          pr = req(f"repos/{REPO}/pulls/{PR}", LEITURA)
+          if pr["state"] != "open" or pr["head"]["sha"] != HEAD:
+              print("PR fechado ou com commit novo: o push seguinte pede."); sys.exit(0)
+          if codex_pegou():
+              print(f"Codex ja pegou {HEAD[:7]} sozinho."); sys.exit(0)
+          req(f"repos/{REPO}/issues/{PR}/comments", TOKEN, {"body": "@codex review"})
+          print(f"Pedida a revisao do Codex de {HEAD[:7]}.")
