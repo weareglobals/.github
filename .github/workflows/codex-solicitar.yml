@@ -1,5 +1,5 @@
 # Pede a revisao do Codex ("@codex review") a cada push num PR, com a conta monanglobals (decisao do dono, 2026-12-03).
-# Chamado pelo job "solicitar" de .github/workflows/globals-codex.yml de cada repo.
+# Chamado pelo job "request" de .github/workflows/globals-codex.yml de cada repo.
 #
 # Por que: o conector do Codex so atende gatilhos de contas ligadas ao plano do dono. Push e "@codex review" de outras
 # pessoas (ex.: rmgiz, dependabot) sao ignorados mesmo com o repo em "All PRs". O comentario sai pela conta dele, entao
