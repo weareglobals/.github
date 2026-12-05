@@ -1,0 +1,37 @@
+# Globals standard (rules in the weareglobals/.github repository). Managed by gov-bootstrap.sh: do not edit here.
+# Pinned to a weareglobals/.github commit, never @main.
+# Required Codex check: Codex reviewed the PR's current commit and none of its findings is open.
+# pull_request_target and issue_comment run this file from the target/default branch, never the PR's copy,
+# so a PR cannot change its own check. Neither checks out PR code.
+# "request" asks Codex to review every push ("@codex review" posted with the owner's token, CODEX_TRIGGER_TOKEN),
+# because Codex ignores triggers from accounts outside the owner's plan. It skips commits Codex already picked up.
+name: codex
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+  # Codex posts/edits its review summary as a comment; "/codex" on the PR re-evaluates (e.g. after resolving a thread)
+  issue_comment:
+    types: [created, edited]
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+  statuses: write
+jobs:
+  request:
+    if: github.event_name == 'pull_request_target'
+    concurrency:
+      group: codex-request-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    uses: weareglobals/.github/.github/workflows/codex-solicitar.yml@b8eff97d80259376ca6b3f9377154d9aafb8faae
+    secrets:
+      CODEX_TRIGGER_TOKEN: ${{ secrets.CODEX_TRIGGER_TOKEN }}
+  codex:
+    if: >-
+      github.event_name == 'pull_request_target' ||
+      (github.event.issue.pull_request &&
+       (github.event.comment.user.login == 'chatgpt-codex-connector[bot]' || startsWith(github.event.comment.body, '/codex')))
+    concurrency:
+      group: codex-${{ github.event.pull_request.number || github.event.issue.number }}
+      cancel-in-progress: true
+    uses: weareglobals/.github/.github/workflows/codex.yml@b8eff97d80259376ca6b3f9377154d9aafb8faae
