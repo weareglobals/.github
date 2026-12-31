@@ -65,7 +65,8 @@ O check obrigatorio **governanca / verificar** (so vale vindo do GitHub Actions)
 - o titulo nao e `tipo(CHAVE-N): descricao`, com o ID do Windshift no escopo;
 - a branch esta fora do gitflow (tabela acima) ou vem de fork;
 - falta algum dos quatro itens do checklist do template, ou algum esta desmarcado
-  (o que nao se aplica: marque e escreva "nao se aplica").
+  (o que nao se aplica: marque e escreva "nao se aplica");
+- algum workflow de repo privado usa maquina paga do GitHub (`ubuntu-*`, `windows-*`, `macos-*`).
 
 PRs de release (`develop` -> `main`) tem titulo `release: AAAA-MM-DD`; os commits ja foram checados na `develop`.
 PRs do Dependabot (branch `dependabot/*`, para a `develop`) sao dispensados so de ID e checklist; o resto vale.
@@ -90,6 +91,17 @@ Desde 2026-11-30 a revisao do Codex substitui a aprovacao humana: com o Codex ap
      proprios checks;
    - repos de infra (`one-infra`, `sites-infra`, `.github`) inteiros. O apply da infra do Globals One segue com as
      duas assinaturas na esteira da AWS, independente do GitHub.
+
+## Maquinas dos builds
+
+Repo privado paga por minuto na maquina do GitHub. Por isso todo job roda nos runners do QA, sem cobranca por minuto:
+
+- `qa-arc-pr`: codigo de PR e checks padrao. Sem credencial e sem acesso a rede interna.
+- `qa-arc`: builds da `develop` e da `main`, com credencial de push. Nunca para codigo de PR.
+
+Repo publico usa a maquina do GitHub, que e gratis para ele: codigo de fork nao pode rodar no QA.
+Excecao temporaria: `windshift`, enquanto as rotinas herdadas do projeto original sao avaliadas. A lista fica em
+`ISENTOS`, no `governanca.yml`.
 
 ## Versoes, tags e releases
 

@@ -103,3 +103,39 @@ jobs:
             exit 1
           fi
           echo "Governanca OK."
+      # Repo privado paga por minuto na maquina do GitHub; os runners do QA nao cobram. Repo publico nao paga e fica fora
+      # (nem deve usar o QA: codigo de fork). Roda mesmo se outra regra falhar, para o PR ver tudo de uma vez.
+      - name: Sem maquina paga do GitHub (WEGBS-4)
+        if: ${{ !cancelled() && github.event.repository.visibility != 'public' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DONO: ${{ github.repository_owner }}
+          NOME: ${{ github.event.repository.name }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          # Excecoes temporarias, separadas por espaco. windshift: rotinas herdadas do projeto original, em avaliacao.
+          ISENTOS: windshift
+        run: |
+          set -uo pipefail
+          [[ " $ISENTOS " == *" $NOME "* ]] && { echo "$NOME esta isento por enquanto."; exit 0; }
+          # Uma chamada so traz todos os workflows do commit do PR. Erro de API reprova: nao pode afrouxar a regra.
+          # shellcheck disable=SC2016
+          q='query($d:String!,$n:String!,$e:String!){repository(owner:$d,name:$n){object(expression:$e){... on Tree{entries{name object{... on Blob{text isTruncated}}}}}}}'
+          json=$(gh api graphql -f query="$q" -f d="$DONO" -f n="$NOME" -f e="$HEAD_SHA:.github/workflows") \
+            || { echo "::error::Nao consegui ler os workflows do PR. Rode o check de novo."; exit 1; }
+          jq -e '.data.repository.object.entries' <<<"$json" >/dev/null \
+            || { echo "::error::Nao achei os workflows no commit do PR. Rode o check de novo."; exit 1; }
+          # Label de maquina do GitHub em qualquer linha que nao seja comentario: runs-on direto, em lista ou em matriz.
+          # Passa a linha que so usa a maquina do GitHub em repo publico (padrao dos workflows deste repo).
+          achados=$(jq -r '.data.repository.object.entries[] | select(.name|test("\\.ya?ml$")) | .name as $f
+            | if .object.isTruncated or .object.text == null then "\($f): arquivo grande demais para conferir"
+              else (.object.text | split("\n") | to_entries[]
+                | (.value | sub("(^|\\s)#.*$"; "")) as $l
+                | select($l | test("(^|[^A-Za-z0-9_./:-])(ubuntu|windows|macos)-(latest|slim|[0-9])"))
+                | select($l | test("visibility == .public.") | not)
+                | "\($f):\(.key+1): \($l|gsub("^\\s+|\\s+$"; ""))") end' <<<"$json") \
+            || { echo "::error::Nao consegui conferir os workflows do PR."; exit 1; }
+          [ -z "$achados" ] && { echo "Nenhuma maquina paga do GitHub."; exit 0; }
+          while IFS= read -r a; do echo "::error::Maquina paga do GitHub em $a"; done <<<"$achados"
+          echo "Troque por 'qa-arc-pr' (codigo de PR, sem credencial) ou 'qa-arc' (build da develop/main)."
+          echo "Regras: https://github.com/weareglobals/.github/blob/main/GOVERNANCA.md"
+          exit 1
