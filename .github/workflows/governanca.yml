@@ -158,7 +158,10 @@ jobs:
               ver = set()
               for i, k in procura("runs-on", range(len(linhas))):
                   ver.add(k)
-                  for c in re.findall(r"matrix\.([\w-]+)", linhas[k]): ver |= {j for _, j in procura(c, do_job(i))}
+                  # matrix.os, matrix["os"] ou matrix.alvo.runner: vale a ultima propriedade do caminho.
+                  for ref in re.findall(r"matrix((?:\.[\w-]+|\[[^\]]+\])+)", linhas[k]):
+                      c = [x for x in re.findall(r"[\w-]+", ref) if not x.isdigit()][-1:]
+                      if c: ver |= {j for _, j in procura(c[0], do_job(i))}
               for i in sorted(ver):
                   # Sai so o ramo de repo publico; o que sobra e o que o repo privado usa.
                   if PAGA.search(re.sub(r"visibility == .public. && .[\w.-]+.", "", linhas[i])):
