@@ -103,3 +103,72 @@ jobs:
             exit 1
           fi
           echo "Governanca OK."
+      # Repo privado paga por minuto na maquina do GitHub; os runners do QA nao cobram. Repo publico nao paga e fica fora
+      # (nem deve usar o QA: codigo de fork). Roda mesmo se outra regra falhar, para o PR ver tudo de uma vez.
+      - name: Sem maquina paga do GitHub (WEGBS-4)
+        if: ${{ !cancelled() && github.event.repository.visibility != 'public' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DONO: ${{ github.repository_owner }}
+          NOME: ${{ github.event.repository.name }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          # Excecoes temporarias, separadas por espaco. windshift: rotinas herdadas do projeto original, em avaliacao.
+          ISENTOS: windshift
+        run: |
+          set -uo pipefail
+          [[ " $ISENTOS " == *" $NOME "* ]] && { echo "$NOME esta isento por enquanto."; exit 0; }
+          # Uma chamada so traz todos os workflows do commit do PR. Erro de API reprova: nao pode afrouxar a regra.
+          # shellcheck disable=SC2016
+          q='query($d:String!,$n:String!,$e:String!){repository(owner:$d,name:$n){object(expression:$e){... on Tree{entries{name object{... on Blob{text isTruncated}}}}}}}'
+          json=$(gh api graphql -f query="$q" -f d="$DONO" -f n="$NOME" -f e="$HEAD_SHA:.github/workflows") \
+            || { echo "::error::Nao consegui ler os workflows do PR. Rode o check de novo."; exit 1; }
+          jq -e '.data.repository.object.entries' <<<"$json" >/dev/null \
+            || { echo "::error::Nao achei os workflows no commit do PR. Rode o check de novo."; exit 1; }
+          # So os valores que escolhem a maquina: `runs-on` (texto, lista ou bloco) e a chave de matriz que ele cita.
+          # Texto solto num `run:` ou num nome nao conta. Passa a linha que so usa a maquina do GitHub em repo publico.
+          achados=$(python3 -c '
+          import json, re, sys
+          PAGA = re.compile(r"(?<![\w./:-])(ubuntu|windows|macos)-(latest|slim|\d)", re.I)
+          def valor(linhas, i, col):
+              """Linhas do valor da chave na coluna col: a propria e as de dentro dela."""
+              yield i
+              for k in range(i + 1, len(linhas)):
+                  l = linhas[k]
+                  if not l.strip(): continue
+                  recuo = len(l) - len(l.lstrip())
+                  if recuo < col or (recuo == col and not l.lstrip().startswith("- ")): break
+                  yield k
+          for e in json.load(sys.stdin)["data"]["repository"]["object"]["entries"]:
+              if not re.search(r"\.ya?ml$", e["name"]): continue
+              b = e["object"]
+              if b.get("isTruncated") or b.get("text") is None:
+                  print(e["name"] + ": arquivo grande demais para conferir"); continue
+              linhas = [re.sub(r"(^|\s)#.*$", "", l) for l in b["text"].split("\n")]
+              recuo = lambda i: len(linhas[i]) - len(linhas[i].lstrip())
+              def do_job(i):
+                  """Linhas do job que tem o runs-on da linha i: matriz de outro job nao conta."""
+                  ini = next((k for k in range(i, -1, -1) if linhas[k].strip() and recuo(k) < recuo(i)), i)
+                  fim = next((k for k in range(i + 1, len(linhas)) if linhas[k].strip() and recuo(k) <= recuo(ini)), len(linhas))
+                  return range(ini, fim)
+              def procura(chave, onde):
+                  for i in onde:
+                      l = linhas[i]
+                      for m in re.finditer(r"(?:^\s*(?:- +)*|[{,]\s*)[\"\x27]?(" + re.escape(chave) + r")[\"\x27]?\s*:(?=\s|$)", l):
+                          yield from ((i, k) for k in valor(linhas, i, m.start(1)))
+              ver = set()
+              for i, k in procura("runs-on", range(len(linhas))):
+                  ver.add(k)
+                  # matrix.os, matrix["os"] ou matrix.alvo.runner: vale a ultima propriedade do caminho.
+                  for ref in re.findall(r"matrix((?:\.[\w-]+|\[[^\]]+\])+)", linhas[k]):
+                      c = [x for x in re.findall(r"[\w-]+", ref) if not x.isdigit()][-1:]
+                      if c: ver |= {j for _, j in procura(c[0], do_job(i))}
+              for i in sorted(ver):
+                  # Sai so o ramo de repo publico; o que sobra e o que o repo privado usa.
+                  if PAGA.search(re.sub(r"visibility\s*==\s*.public.\s*&&\s*.[\w.-]+.", "", linhas[i])):
+                      print("%s:%d: %s" % (e["name"], i + 1, linhas[i].strip()))
+          ' <<<"$json") || { echo "::error::Nao consegui conferir os workflows do PR."; exit 1; }
+          [ -z "$achados" ] && { echo "Nenhuma maquina paga do GitHub."; exit 0; }
+          while IFS= read -r a; do echo "::error::Maquina paga do GitHub em $a"; done <<<"$achados"
+          echo "Troque por 'qa-arc-pr' (codigo de PR, sem credencial) ou 'qa-arc' (build da develop/main)."
+          echo "Regras: https://github.com/weareglobals/.github/blob/main/GOVERNANCA.md"
+          exit 1
