@@ -144,16 +144,24 @@ jobs:
               if b.get("isTruncated") or b.get("text") is None:
                   print(e["name"] + ": arquivo grande demais para conferir"); continue
               linhas = [re.sub(r"(^|\s)#.*$", "", l) for l in b["text"].split("\n")]
-              ver, chaves = set(), set()
-              def procura(chave):
-                  for i, l in enumerate(linhas):
+              recuo = lambda i: len(linhas[i]) - len(linhas[i].lstrip())
+              def do_job(i):
+                  """Linhas do job que tem o runs-on da linha i: matriz de outro job nao conta."""
+                  ini = next((k for k in range(i, -1, -1) if linhas[k].strip() and recuo(k) < recuo(i)), i)
+                  fim = next((k for k in range(i + 1, len(linhas)) if linhas[k].strip() and recuo(k) <= recuo(ini)), len(linhas))
+                  return range(ini, fim)
+              def procura(chave, onde):
+                  for i in onde:
+                      l = linhas[i]
                       for m in re.finditer(r"(?:^\s*(?:- +)*|[{,]\s*)[\"\x27]?(" + re.escape(chave) + r")[\"\x27]?\s*:(?=\s|$)", l):
-                          yield from valor(linhas, i, m.start(1))
-              for i in procura("runs-on"):
-                  ver.add(i); chaves |= set(re.findall(r"matrix\.([\w-]+)", linhas[i]))
-              for c in chaves: ver |= set(procura(c))
+                          yield from ((i, k) for k in valor(linhas, i, m.start(1)))
+              ver = set()
+              for i, k in procura("runs-on", range(len(linhas))):
+                  ver.add(k)
+                  for c in re.findall(r"matrix\.([\w-]+)", linhas[k]): ver |= {j for _, j in procura(c, do_job(i))}
               for i in sorted(ver):
-                  if PAGA.search(linhas[i]) and not re.search(r"visibility == .public.", linhas[i]):
+                  # Sai so o ramo de repo publico; o que sobra e o que o repo privado usa.
+                  if PAGA.search(re.sub(r"visibility == .public. && .[\w.-]+.", "", linhas[i])):
                       print("%s:%d: %s" % (e["name"], i + 1, linhas[i].strip()))
           ' <<<"$json") || { echo "::error::Nao consegui conferir os workflows do PR."; exit 1; }
           [ -z "$achados" ] && { echo "Nenhuma maquina paga do GitHub."; exit 0; }
