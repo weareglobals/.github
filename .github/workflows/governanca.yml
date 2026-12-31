@@ -124,16 +124,38 @@ jobs:
             || { echo "::error::Nao consegui ler os workflows do PR. Rode o check de novo."; exit 1; }
           jq -e '.data.repository.object.entries' <<<"$json" >/dev/null \
             || { echo "::error::Nao achei os workflows no commit do PR. Rode o check de novo."; exit 1; }
-          # Label de maquina do GitHub em qualquer linha que nao seja comentario: runs-on direto, em lista ou em matriz.
-          # Passa a linha que so usa a maquina do GitHub em repo publico (padrao dos workflows deste repo).
-          achados=$(jq -r '.data.repository.object.entries[] | select(.name|test("\\.ya?ml$")) | .name as $f
-            | if .object.isTruncated or .object.text == null then "\($f): arquivo grande demais para conferir"
-              else (.object.text | split("\n") | to_entries[]
-                | (.value | sub("(^|\\s)#.*$"; "")) as $l
-                | select($l | test("(^|[^A-Za-z0-9_./:-])(ubuntu|windows|macos)-(latest|slim|[0-9])"))
-                | select($l | test("visibility == .public.") | not)
-                | "\($f):\(.key+1): \($l|gsub("^\\s+|\\s+$"; ""))") end' <<<"$json") \
-            || { echo "::error::Nao consegui conferir os workflows do PR."; exit 1; }
+          # So os valores que escolhem a maquina: `runs-on` (texto, lista ou bloco) e a chave de matriz que ele cita.
+          # Texto solto num `run:` ou num nome nao conta. Passa a linha que so usa a maquina do GitHub em repo publico.
+          achados=$(python3 -c '
+          import json, re, sys
+          PAGA = re.compile(r"(?<![\w./:-])(ubuntu|windows|macos)-(latest|slim|\d)", re.I)
+          def valor(linhas, i, col):
+              """Linhas do valor da chave na coluna col: a propria e as de dentro dela."""
+              yield i
+              for k in range(i + 1, len(linhas)):
+                  l = linhas[k]
+                  if not l.strip(): continue
+                  recuo = len(l) - len(l.lstrip())
+                  if recuo < col or (recuo == col and not l.lstrip().startswith("- ")): break
+                  yield k
+          for e in json.load(sys.stdin)["data"]["repository"]["object"]["entries"]:
+              if not re.search(r"\.ya?ml$", e["name"]): continue
+              b = e["object"]
+              if b.get("isTruncated") or b.get("text") is None:
+                  print(e["name"] + ": arquivo grande demais para conferir"); continue
+              linhas = [re.sub(r"(^|\s)#.*$", "", l) for l in b["text"].split("\n")]
+              ver, chaves = set(), set()
+              def procura(chave):
+                  for i, l in enumerate(linhas):
+                      for m in re.finditer(r"(?:^\s*(?:- +)*|[{,]\s*)[\"\x27]?(" + re.escape(chave) + r")[\"\x27]?\s*:(?=\s|$)", l):
+                          yield from valor(linhas, i, m.start(1))
+              for i in procura("runs-on"):
+                  ver.add(i); chaves |= set(re.findall(r"matrix\.([\w-]+)", linhas[i]))
+              for c in chaves: ver |= set(procura(c))
+              for i in sorted(ver):
+                  if PAGA.search(linhas[i]) and not re.search(r"visibility == .public.", linhas[i]):
+                      print("%s:%d: %s" % (e["name"], i + 1, linhas[i].strip()))
+          ' <<<"$json") || { echo "::error::Nao consegui conferir os workflows do PR."; exit 1; }
           [ -z "$achados" ] && { echo "Nenhuma maquina paga do GitHub."; exit 0; }
           while IFS= read -r a; do echo "::error::Maquina paga do GitHub em $a"; done <<<"$achados"
           echo "Troque por 'qa-arc-pr' (codigo de PR, sem credencial) ou 'qa-arc' (build da develop/main)."
